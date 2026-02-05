@@ -1,0 +1,15 @@
+USER PROMPT:
+b
+
+GENERATED CODE:
+What kind of code would you like me to generate? (e.g., language, problem description, desired functionality, etc.)
+
+VALIDATION RESULT:
+I’m ready to review, but I don’t see any source code attached.  
+Please paste or upload the file(s) you’d like me to inspect and let me know:
+
+1. The language(s) / framework(s) involved  
+2. A short description of what the code is supposed to do  
+3. Any specific concerns (performance, security, style, edge-cases, etc.)
+
+Once I have that, I’ll produce a concise validation report listing any errors, bugs, or design issues I find.
