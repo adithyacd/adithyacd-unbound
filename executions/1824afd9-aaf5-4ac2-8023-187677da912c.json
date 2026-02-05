@@ -1,0 +1,39 @@
+{
+  "id": "1824afd9-aaf5-4ac2-8023-187677da912c",
+  "workflowId": "08016e47-2695-4c22-bdad-882f94f6b944",
+  "workflowName": "calculator ",
+  "status": "failed",
+  "startedAt": "2026-02-05T06:59:49.714Z",
+  "steps": [
+    {
+      "stepId": "8d294cfa-7a10-4676-bde7-3c07c5d9279a",
+      "order": 1,
+      "status": "running",
+      "startedAt": "2026-02-05T06:59:49.715Z"
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-02-05T06:59:49.714Z",
+      "message": "Starting workflow: calculator ",
+      "type": "info"
+    },
+    {
+      "timestamp": "2026-02-05T06:59:49.715Z",
+      "message": "Step 1: Starting - generate a python code for cretating a calcutaor a...",
+      "type": "info"
+    },
+    {
+      "timestamp": "2026-02-05T06:59:49.715Z",
+      "message": "Step 1: Generating code with kimi-k2-instruct-0905...",
+      "type": "info"
+    },
+    {
+      "timestamp": "2026-02-05T07:01:55.328Z",
+      "message": "Workflow failed: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
+      "type": "error"
+    }
+  ],
+  "error": "Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
+  "completedAt": "2026-02-05T07:01:55.328Z"
+}
