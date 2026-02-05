@@ -19,6 +19,17 @@ function ExecutionPanel({ steps, executionState, logs, isExecuting }) {
     return executionState.status
   }
 
+  const formatCost = (cost) => {
+    if (cost === undefined || cost === null) return '-'
+    return `$${cost.toFixed(6)}`
+  }
+
+  const formatTokens = (tokens) => {
+    if (tokens === undefined || tokens === null) return '-'
+    if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`
+    return tokens.toString()
+  }
+
   return (
     <div className="execution-panel">
       <h2>Execution Progress</h2>
@@ -27,6 +38,36 @@ function ExecutionPanel({ steps, executionState, logs, isExecuting }) {
         <span className={`status-dot ${getStatusClass()}`}></span>
         <span>Status: {getStatusText()}</span>
       </div>
+
+      {/* Cost Summary */}
+      {executionState && (executionState.totalCost > 0 || executionState.totalTokens > 0) && (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.75rem',
+          padding: '1rem',
+          background: 'var(--bg-tertiary)',
+          borderRadius: '8px',
+          marginBottom: '1rem'
+        }}>
+          <div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+              Total Cost
+            </div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--primary)' }}>
+              {formatCost(executionState.totalCost)}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+              Total Tokens
+            </div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>
+              {formatTokens(executionState.totalTokens)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Progress Steps */}
       <div className="progress-steps">
@@ -48,20 +89,55 @@ function ExecutionPanel({ steps, executionState, logs, isExecuting }) {
                 </div>
                 <div className="progress-step-content">
                   <h4>Step {index + 1}: {step.prompt.substring(0, 40)}...</h4>
-                  <p>Model: {step.model}</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                    <p style={{ margin: 0 }}>Model: {stepState?.model || step.model}</p>
+                    {stepState?.cost !== undefined && (
+                      <span style={{ 
+                        fontSize: '0.8rem', 
+                        color: 'var(--primary)',
+                        background: 'var(--bg-tertiary)',
+                        padding: '0.2rem 0.5rem',
+                        borderRadius: '4px'
+                      }}>
+                        💰 {formatCost(stepState.cost)}
+                      </span>
+                    )}
+                    {stepState?.usage?.total_tokens && (
+                      <span style={{ 
+                        fontSize: '0.8rem', 
+                        color: 'var(--text-secondary)',
+                        background: 'var(--bg-tertiary)',
+                        padding: '0.2rem 0.5rem',
+                        borderRadius: '4px'
+                      }}>
+                        🔢 {formatTokens(stepState.usage.total_tokens)} tokens
+                      </span>
+                    )}
+                  </div>
                   {stepState?.validation && (
                     <p style={{ 
                       color: stepState.validation.passed ? 'var(--success)' : 'var(--warning)',
                       marginTop: '0.25rem'
                     }}>
                       Validation: {stepState.validation.passed ? '✓ Passed' : '⚠ Issues found'}
+                      {stepState.validationCost !== undefined && (
+                        <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', opacity: 0.8 }}>
+                          (+{formatCost(stepState.validationCost)})
+                        </span>
+                      )}
                     </p>
                   )}
                   {stepState?.output && (
                     <button 
                       className="btn btn-secondary"
                       style={{ marginTop: '0.5rem', padding: '0.4rem 0.75rem', fontSize: '0.8rem' }}
-                      onClick={() => setSelectedOutput({ index, output: stepState.output, validation: stepState.validation })}
+                      onClick={() => setSelectedOutput({ 
+                        index, 
+                        output: stepState.output, 
+                        validation: stepState.validation,
+                        usage: stepState.usage,
+                        cost: stepState.cost
+                      })}
                     >
                       View Output
                     </button>
@@ -97,6 +173,8 @@ function ExecutionPanel({ steps, executionState, logs, isExecuting }) {
           stepIndex={selectedOutput.index}
           output={selectedOutput.output}
           validation={selectedOutput.validation}
+          usage={selectedOutput.usage}
+          cost={selectedOutput.cost}
           onClose={() => setSelectedOutput(null)}
         />
       )}

@@ -1,4 +1,15 @@
-function OutputModal({ stepIndex, output, validation, onClose }) {
+function OutputModal({ stepIndex, output, validation, usage, cost, onClose }) {
+  const formatCost = (c) => {
+    if (c === undefined || c === null) return "-";
+    return `$${c.toFixed(6)}`;
+  };
+
+  const formatTokens = (tokens) => {
+    if (!tokens) return "-";
+    if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`;
+    return tokens.toString();
+  };
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -9,6 +20,82 @@ function OutputModal({ stepIndex, output, validation, onClose }) {
           </button>
         </div>
         <div className="modal-body">
+          {/* Usage Stats */}
+          {(usage || cost !== undefined) && (
+            <div
+              style={{
+                display: "flex",
+                gap: "1rem",
+                marginBottom: "1rem",
+                padding: "0.75rem",
+                background: "var(--bg-tertiary)",
+                borderRadius: "8px",
+                flexWrap: "wrap",
+              }}
+            >
+              {cost !== undefined && (
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Cost
+                  </div>
+                  <div style={{ fontWeight: 600, color: "var(--primary)" }}>
+                    {formatCost(cost)}
+                  </div>
+                </div>
+              )}
+              {usage?.prompt_tokens && (
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Input Tokens
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    {formatTokens(usage.prompt_tokens)}
+                  </div>
+                </div>
+              )}
+              {usage?.completion_tokens && (
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Output Tokens
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    {formatTokens(usage.completion_tokens)}
+                  </div>
+                </div>
+              )}
+              {usage?.total_tokens && (
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Total Tokens
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    {formatTokens(usage.total_tokens)}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <h4 style={{ marginBottom: "0.75rem", fontSize: "0.95rem" }}>
             Generated Code
           </h4>

@@ -1,15 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import StepCard from "./StepCard";
 import ExecutionPanel from "./ExecutionPanel";
 
-function WorkflowBuilder({ models, apiBase }) {
+function WorkflowBuilder({ models, modelConfig, budgetCaps, apiBase }) {
   const [workflows, setWorkflows] = useState([]);
   const [selectedWorkflow, setSelectedWorkflow] = useState(null);
   const [workflowName, setWorkflowName] = useState("");
   const [steps, setSteps] = useState([]);
+  const [workflowBudgetCap, setWorkflowBudgetCap] = useState(null);
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionState, setExecutionState] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importData, setImportData] = useState("");
+  const [importError, setImportError] = useState("");
+  const fileInputRef = useRef(null);
 
   // Fetch existing workflows
   useEffect(() => {
@@ -35,6 +40,8 @@ function WorkflowBuilder({ models, apiBase }) {
         model: models[0] || "",
         completionCriteria: "",
         validationModel: models[0] || "",
+        autoSelectModel: false,
+        budgetCap: null,
       },
     ]);
   };
@@ -91,14 +98,113 @@ function WorkflowBuilder({ models, apiBase }) {
     setSelectedWorkflow(workflow);
     setWorkflowName(workflow.name);
     setSteps(workflow.steps);
+    setWorkflowBudgetCap(workflow.budgetCap || null);
   };
 
   const newWorkflow = () => {
     setSelectedWorkflow(null);
     setWorkflowName("");
     setSteps([]);
+    setWorkflowBudgetCap(null);
     setExecutionState(null);
     setLogs([]);
+  };
+
+  // Export workflow
+  const exportWorkflow = async (format = "json") => {
+    try {
+      let url, options;
+
+      if (selectedWorkflow) {
+        // Export saved workflow
+        url = `${apiBase}/workflows/${selectedWorkflow.id}/export?format=${format}`;
+        options = { method: "GET" };
+      } else {
+        // Export unsaved workflow
+        url = `${apiBase}/workflows/export?format=${format}`;
+        options = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: workflowName,
+            steps,
+            budgetCap: workflowBudgetCap,
+          }),
+        };
+      }
+
+      const res = await fetch(url, options);
+      const data = format === "yaml" ? await res.text() : await res.json();
+
+      // Create and download file
+      const blob = new Blob(
+        [format === "yaml" ? data : JSON.stringify(data, null, 2)],
+        { type: format === "yaml" ? "text/yaml" : "application/json" }
+      );
+      const downloadUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = downloadUrl;
+      a.download = `${(workflowName || "workflow").replace(
+        /[^a-z0-9]/gi,
+        "_"
+      )}.${format === "yaml" ? "yaml" : "json"}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error("Failed to export workflow:", err);
+      alert("Failed to export workflow");
+    }
+  };
+
+  // Import workflow
+  const handleImport = async () => {
+    setImportError("");
+    try {
+      let dataToImport;
+      try {
+        dataToImport = JSON.parse(importData);
+      } catch {
+        setImportError("Invalid JSON format");
+        return;
+      }
+
+      const res = await fetch(`${apiBase}/workflows/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dataToImport),
+      });
+
+      if (!res.ok) {
+        const error = await res.json();
+        setImportError(error.error || "Import failed");
+        return;
+      }
+
+      const workflow = await res.json();
+      await fetchWorkflows();
+      loadWorkflow(workflow);
+      setShowImportModal(false);
+      setImportData("");
+      alert("Workflow imported successfully!");
+    } catch (err) {
+      console.error("Failed to import workflow:", err);
+      setImportError("Failed to import workflow");
+    }
+  };
+
+  // Handle file upload for import
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setImportData(event.target.result);
+      setImportError("");
+    };
+    reader.readAsText(file);
   };
 
   const deleteWorkflow = async (id) => {
@@ -126,7 +232,14 @@ function WorkflowBuilder({ models, apiBase }) {
     setExecutionState({
       status: "running",
       currentStep: 0,
-      steps: steps.map(() => ({ status: "pending", output: null })),
+      steps: steps.map(() => ({
+        status: "pending",
+        output: null,
+        cost: 0,
+        usage: null,
+      })),
+      totalCost: 0,
+      totalTokens: 0,
     });
 
     let eventSource;
@@ -258,6 +371,9 @@ function WorkflowBuilder({ models, apiBase }) {
           newSteps[data.stepIndex] = {
             ...newSteps[data.stepIndex],
             output: data.output,
+            usage: data.usage,
+            cost: data.cost,
+            model: data.model,
           };
           return { ...prev, steps: newSteps };
         });
@@ -268,6 +384,9 @@ function WorkflowBuilder({ models, apiBase }) {
           newSteps[data.stepIndex] = {
             ...newSteps[data.stepIndex],
             validation: data.validation,
+            validationUsage: data.usage,
+            validationCost: data.cost,
+            cost: (newSteps[data.stepIndex].cost || 0) + (data.cost || 0),
           };
           return { ...prev, steps: newSteps };
         });
@@ -279,11 +398,21 @@ function WorkflowBuilder({ models, apiBase }) {
             ...newSteps[data.stepIndex],
             status: "completed",
           };
-          return { ...prev, steps: newSteps };
+          return {
+            ...prev,
+            steps: newSteps,
+            totalCost: data.runningTotalCost || prev.totalCost,
+            totalTokens: data.runningTotalTokens || prev.totalTokens,
+          };
         });
         break;
       case "complete":
-        setExecutionState((prev) => ({ ...prev, status: "completed" }));
+        setExecutionState((prev) => ({
+          ...prev,
+          status: "completed",
+          totalCost: data.totalCost || prev.totalCost,
+          totalTokens: data.totalTokens || prev.totalTokens,
+        }));
         setIsExecuting(false);
         break;
       case "error":
@@ -308,9 +437,18 @@ function WorkflowBuilder({ models, apiBase }) {
           }}
         >
           <h2>Workflow Configuration</h2>
-          <button className="btn btn-secondary" onClick={newWorkflow}>
-            + New
-          </button>
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => setShowImportModal(true)}
+              title="Import Workflow"
+            >
+              📥 Import
+            </button>
+            <button className="btn btn-secondary" onClick={newWorkflow}>
+              + New
+            </button>
+          </div>
         </div>
 
         {/* Saved Workflows */}
@@ -366,6 +504,31 @@ function WorkflowBuilder({ models, apiBase }) {
           />
         </div>
 
+        {/* Workflow Budget Cap */}
+        <div className="form-group">
+          <label>Workflow Budget Cap (optional)</label>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <span style={{ color: "var(--text-secondary)" }}>$</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={workflowBudgetCap || ""}
+              onChange={(e) =>
+                setWorkflowBudgetCap(
+                  e.target.value ? parseFloat(e.target.value) : null
+                )
+              }
+              placeholder={budgetCaps?.perWorkflow?.toString() || "10.00"}
+              style={{ flex: 1 }}
+            />
+          </div>
+          <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+            Maximum total cost for this workflow run (default: $
+            {budgetCaps?.perWorkflow || 10})
+          </span>
+        </div>
+
         {/* Steps */}
         <div style={{ marginBottom: "1rem" }}>
           <label
@@ -390,12 +553,14 @@ function WorkflowBuilder({ models, apiBase }) {
                 step={step}
                 index={index}
                 models={models}
+                modelConfig={modelConfig}
                 onUpdate={(updates) => updateStep(index, updates)}
                 onRemove={() => removeStep(index)}
                 onMoveUp={() => moveStep(index, -1)}
                 onMoveDown={() => moveStep(index, 1)}
                 isFirst={index === 0}
                 isLast={index === steps.length - 1}
+                apiBase={apiBase}
               />
             ))
           )}
@@ -405,13 +570,14 @@ function WorkflowBuilder({ models, apiBase }) {
           + Add Step
         </button>
 
+        {/* Action Buttons */}
         <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.5rem" }}>
           <button
             className="btn btn-primary"
             onClick={saveWorkflow}
             style={{ flex: 1 }}
           >
-            💾 Save Workflow
+            💾 Save
           </button>
           <button
             className="btn btn-success"
@@ -419,9 +585,29 @@ function WorkflowBuilder({ models, apiBase }) {
             disabled={steps.length === 0 || isExecuting}
             style={{ flex: 1 }}
           >
-            {isExecuting ? "⏳ Running..." : "▶️ Run Workflow"}
+            {isExecuting ? "⏳ Running..." : "▶️ Run"}
           </button>
         </div>
+
+        {/* Export Buttons */}
+        {steps.length > 0 && (
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem" }}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => exportWorkflow("json")}
+              style={{ flex: 1, fontSize: "0.85rem" }}
+            >
+              📤 Export JSON
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={() => exportWorkflow("yaml")}
+              style={{ flex: 1, fontSize: "0.85rem" }}
+            >
+              📤 Export YAML
+            </button>
+          </div>
+        )}
       </div>
 
       <ExecutionPanel
@@ -430,6 +616,124 @@ function WorkflowBuilder({ models, apiBase }) {
         logs={logs}
         isExecuting={isExecuting}
       />
+
+      {/* Import Modal */}
+      {showImportModal && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(0, 0, 0, 0.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+          }}
+          onClick={() => setShowImportModal(false)}
+        >
+          <div
+            style={{
+              background: "var(--bg-secondary)",
+              borderRadius: "12px",
+              padding: "1.5rem",
+              width: "90%",
+              maxWidth: "600px",
+              maxHeight: "80vh",
+              overflow: "auto",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ marginBottom: "1rem" }}>Import Workflow</h3>
+
+            {/* File Upload */}
+            <div style={{ marginBottom: "1rem" }}>
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".json,.yaml,.yml"
+                onChange={handleFileUpload}
+                style={{ display: "none" }}
+              />
+              <button
+                className="btn btn-secondary btn-block"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                📁 Choose File (JSON or YAML)
+              </button>
+            </div>
+
+            <div
+              style={{
+                textAlign: "center",
+                color: "var(--text-secondary)",
+                margin: "1rem 0",
+                fontSize: "0.85rem",
+              }}
+            >
+              — or paste JSON below —
+            </div>
+
+            {/* Text Input */}
+            <textarea
+              value={importData}
+              onChange={(e) => {
+                setImportData(e.target.value);
+                setImportError("");
+              }}
+              placeholder="Paste workflow JSON here..."
+              style={{
+                width: "100%",
+                minHeight: "200px",
+                padding: "0.75rem",
+                borderRadius: "8px",
+                border: "1px solid var(--border)",
+                background: "var(--bg-tertiary)",
+                color: "var(--text-primary)",
+                fontFamily: "monospace",
+                fontSize: "0.85rem",
+                resize: "vertical",
+              }}
+            />
+
+            {importError && (
+              <div
+                style={{
+                  color: "var(--error)",
+                  marginTop: "0.5rem",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {importError}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: "0.75rem", marginTop: "1rem" }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  setShowImportModal(false);
+                  setImportData("");
+                  setImportError("");
+                }}
+                style={{ flex: 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={handleImport}
+                disabled={!importData.trim()}
+                style={{ flex: 1 }}
+              >
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

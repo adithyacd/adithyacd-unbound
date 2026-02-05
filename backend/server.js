@@ -32,38 +32,44 @@ const MODEL_CONFIG = {
   "kimi-k2p5": {
     name: "kimi-k2p5",
     tier: "premium",
-    inputCostPer1K: 0.003,   // $ per 1K input tokens
-    outputCostPer1K: 0.015,  // $ per 1K output tokens
-    capabilities: ["complex-reasoning", "code-generation", "analysis", "creative"],
+    inputCostPer1K: 0.003, // $ per 1K input tokens
+    outputCostPer1K: 0.015, // $ per 1K output tokens
+    capabilities: [
+      "complex-reasoning",
+      "code-generation",
+      "analysis",
+      "creative",
+    ],
     maxTokens: 128000,
-    description: "Most capable model for complex tasks"
+    description: "Most capable model for complex tasks",
   },
   "kimi-k2-instruct-0905": {
     name: "kimi-k2-instruct-0905",
     tier: "standard",
-    inputCostPer1K: 0.0005,  // $ per 1K input tokens
-    outputCostPer1K: 0.002,  // $ per 1K output tokens
+    inputCostPer1K: 0.0005, // $ per 1K input tokens
+    outputCostPer1K: 0.002, // $ per 1K output tokens
     capabilities: ["code-generation", "simple-tasks", "formatting"],
     maxTokens: 32000,
-    description: "Fast and cost-effective for simpler tasks"
-  }
+    description: "Fast and cost-effective for simpler tasks",
+  },
 };
 
 const AVAILABLE_MODELS = Object.keys(MODEL_CONFIG);
 
 // Budget caps (can be configured per user/workflow)
 const DEFAULT_BUDGET_CAPS = {
-  perStep: 1.00,      // Max $ per step
-  perWorkflow: 10.00  // Max $ per workflow
+  perStep: 1.0, // Max $ per step
+  perWorkflow: 10.0, // Max $ per workflow
 };
 
 // Calculate cost from token usage
 function calculateCost(model, usage) {
   const config = MODEL_CONFIG[model];
   if (!config || !usage) return 0;
-  
-  const inputCost = (usage.prompt_tokens || 0) / 1000 * config.inputCostPer1K;
-  const outputCost = (usage.completion_tokens || 0) / 1000 * config.outputCostPer1K;
+
+  const inputCost = ((usage.prompt_tokens || 0) / 1000) * config.inputCostPer1K;
+  const outputCost =
+    ((usage.completion_tokens || 0) / 1000) * config.outputCostPer1K;
   return Math.round((inputCost + outputCost) * 1000000) / 1000000; // Round to 6 decimal places
 }
 
@@ -71,7 +77,7 @@ function calculateCost(model, usage) {
 function analyzeTaskComplexity(prompt) {
   const promptLower = prompt.toLowerCase();
   const promptLength = prompt.length;
-  
+
   // Indicators of complex tasks
   const complexIndicators = [
     /\b(architect|design|refactor|optimize|complex|advanced|multi-step|algorithm)\b/i,
@@ -80,7 +86,7 @@ function analyzeTaskComplexity(prompt) {
     /\b(integration|api|microservice|distributed)\b/i,
     /\b(machine learning|ai|neural|model training)\b/i,
   ];
-  
+
   // Indicators of simple tasks
   const simpleIndicators = [
     /\b(simple|basic|straightforward|quick|small)\b/i,
@@ -88,44 +94,45 @@ function analyzeTaskComplexity(prompt) {
     /\b(hello world|example|template|boilerplate)\b/i,
     /\b(fix typo|add comment|update version)\b/i,
   ];
-  
+
   let complexityScore = 0;
-  
+
   // Check prompt length (longer = likely more complex)
   if (promptLength > 500) complexityScore += 2;
   else if (promptLength > 200) complexityScore += 1;
-  
+
   // Check for complex indicators
   for (const pattern of complexIndicators) {
     if (pattern.test(promptLower)) complexityScore += 2;
   }
-  
+
   // Check for simple indicators
   for (const pattern of simpleIndicators) {
     if (pattern.test(promptLower)) complexityScore -= 2;
   }
-  
+
   // Determine recommended model
   if (complexityScore >= 3) {
     return {
       complexity: "high",
       score: complexityScore,
       recommendedModel: "kimi-k2p5",
-      reason: "Complex task detected - using premium model for best results"
+      reason: "Complex task detected - using premium model for best results",
     };
   } else if (complexityScore <= -1) {
     return {
       complexity: "low",
       score: complexityScore,
       recommendedModel: "kimi-k2-instruct-0905",
-      reason: "Simple task detected - using cost-effective model"
+      reason: "Simple task detected - using cost-effective model",
     };
   } else {
     return {
       complexity: "medium",
       score: complexityScore,
       recommendedModel: "kimi-k2-instruct-0905",
-      reason: "Standard task - using cost-effective model (upgrade if quality issues)"
+      reason:
+        "Standard task - using cost-effective model (upgrade if quality issues)",
     };
   }
 }
@@ -134,10 +141,10 @@ function analyzeTaskComplexity(prompt) {
 
 // Get available models with details
 app.get("/api/models", (req, res) => {
-  res.json({ 
+  res.json({
     models: AVAILABLE_MODELS,
     modelConfig: MODEL_CONFIG,
-    budgetCaps: DEFAULT_BUDGET_CAPS
+    budgetCaps: DEFAULT_BUDGET_CAPS,
   });
 });
 
@@ -253,28 +260,28 @@ async function generateCode(prompt, model) {
 
   const data = await response.json();
   const content = data.choices[0].message.content;
-  
+
   // Extract usage data if available
   const usage = data.usage || {
     prompt_tokens: Math.ceil(prompt.length / 4), // Estimate if not provided
     completion_tokens: Math.ceil(content.length / 4),
-    total_tokens: Math.ceil((prompt.length + content.length) / 4)
+    total_tokens: Math.ceil((prompt.length + content.length) / 4),
   };
-  
+
   const cost = calculateCost(model, usage);
-  
+
   return {
     content,
     usage,
     cost,
-    model
+    model,
   };
 }
 
 // Validate code using AI
 async function validateCode(code, model, criteria) {
   const promptText = `Validate this code against the criteria.\n\nCriteria: ${criteria}\n\nCode:\n${code}`;
-  
+
   const response = await fetch(API_URL, {
     method: "POST",
     headers: {
@@ -304,9 +311,9 @@ async function validateCode(code, model, criteria) {
   const usage = data.usage || {
     prompt_tokens: Math.ceil(promptText.length / 4),
     completion_tokens: Math.ceil(content.length / 4),
-    total_tokens: Math.ceil((promptText.length + content.length) / 4)
+    total_tokens: Math.ceil((promptText.length + content.length) / 4),
   };
-  
+
   const cost = calculateCost(model, usage);
 
   // Try to parse as JSON, fallback to simple check
@@ -321,12 +328,12 @@ async function validateCode(code, model, criteria) {
       feedback: content,
     };
   }
-  
+
   return {
     ...validation,
     usage,
     cost,
-    model
+    model,
   };
 }
 
@@ -411,41 +418,58 @@ async function executeWorkflowInternal(workflow, res) {
       if (step.autoSelectModel) {
         const analysis = analyzeTaskComplexity(fullPrompt);
         modelToUse = analysis.recommendedModel;
-        addLog(`Step ${step.order}: Auto-selected ${modelToUse} (${analysis.reason})`, "info");
+        addLog(
+          `Step ${step.order}: Auto-selected ${modelToUse} (${analysis.reason})`,
+          "info"
+        );
       }
 
       // Check budget cap before generating
       const stepBudgetCap = step.budgetCap || DEFAULT_BUDGET_CAPS.perStep;
       if (execution.totalCost >= execution.budgetCap) {
-        throw new Error(`Workflow budget cap of $${execution.budgetCap.toFixed(4)} exceeded`);
+        throw new Error(
+          `Workflow budget cap of $${execution.budgetCap.toFixed(4)} exceeded`
+        );
       }
 
       // Generate code
       addLog(`Step ${step.order}: Generating code with ${modelToUse}...`);
       const generationResult = await generateCode(fullPrompt, modelToUse);
-      
+
       // Track costs
       stepResult.output = generationResult.content;
       stepResult.generationUsage = generationResult.usage;
       stepResult.generationCost = generationResult.cost;
       stepResult.modelUsed = generationResult.model;
       stepResult.stepCost = generationResult.cost;
-      
+
       execution.totalCost += generationResult.cost;
       execution.totalTokens += generationResult.usage.total_tokens;
-      
-      sendEvent("step-output", { 
-        stepIndex: i, 
+
+      sendEvent("step-output", {
+        stepIndex: i,
         output: generationResult.content,
         usage: generationResult.usage,
         cost: generationResult.cost,
-        model: generationResult.model
+        model: generationResult.model,
       });
-      addLog(`Step ${step.order}: Code generated (${generationResult.usage.total_tokens} tokens, $${generationResult.cost.toFixed(6)})`, "success");
+      addLog(
+        `Step ${step.order}: Code generated (${
+          generationResult.usage.total_tokens
+        } tokens, $${generationResult.cost.toFixed(6)})`,
+        "success"
+      );
 
       // Check if step cost exceeds budget
       if (stepResult.stepCost > stepBudgetCap) {
-        addLog(`Step ${step.order}: Warning - step cost $${stepResult.stepCost.toFixed(4)} exceeds cap $${stepBudgetCap.toFixed(4)}`, "warning");
+        addLog(
+          `Step ${
+            step.order
+          }: Warning - step cost $${stepResult.stepCost.toFixed(
+            4
+          )} exceeds cap $${stepBudgetCap.toFixed(4)}`,
+          "warning"
+        );
       }
 
       // Validate if criteria exists
@@ -456,28 +480,33 @@ async function executeWorkflowInternal(workflow, res) {
           step.validationModel,
           step.completionCriteria
         );
-        
+
         // Track validation costs
         stepResult.validation = {
           passed: validation.passed,
-          feedback: validation.feedback
+          feedback: validation.feedback,
         };
         stepResult.validationUsage = validation.usage;
         stepResult.validationCost = validation.cost;
         stepResult.stepCost += validation.cost;
-        
+
         execution.totalCost += validation.cost;
         execution.totalTokens += validation.usage.total_tokens;
-        
-        sendEvent("step-validation", { 
-          stepIndex: i, 
+
+        sendEvent("step-validation", {
+          stepIndex: i,
           validation: stepResult.validation,
           usage: validation.usage,
-          cost: validation.cost
+          cost: validation.cost,
         });
 
         if (validation.passed) {
-          addLog(`Step ${step.order}: Validation passed ($${validation.cost.toFixed(6)})`, "success");
+          addLog(
+            `Step ${step.order}: Validation passed ($${validation.cost.toFixed(
+              6
+            )})`,
+            "success"
+          );
         } else {
           addLog(
             `Step ${step.order}: Validation failed - ${validation.feedback}`,
@@ -488,25 +517,35 @@ async function executeWorkflowInternal(workflow, res) {
 
       stepResult.status = "completed";
       stepResult.completedAt = new Date().toISOString();
-      sendEvent("step-complete", { 
-        stepIndex: i, 
+      sendEvent("step-complete", {
+        stepIndex: i,
         step: stepResult,
         runningTotalCost: execution.totalCost,
-        runningTotalTokens: execution.totalTokens
+        runningTotalTokens: execution.totalTokens,
       });
-      addLog(`Step ${step.order}: Completed (step total: $${stepResult.stepCost.toFixed(6)})`, "success");
+      addLog(
+        `Step ${
+          step.order
+        }: Completed (step total: $${stepResult.stepCost.toFixed(6)})`,
+        "success"
+      );
 
       previousOutput = generationResult.content;
     }
 
     execution.status = "completed";
     execution.completedAt = new Date().toISOString();
-    sendEvent("complete", { 
+    sendEvent("complete", {
       execution,
       totalCost: execution.totalCost,
-      totalTokens: execution.totalTokens
+      totalTokens: execution.totalTokens,
     });
-    addLog(`Workflow completed - Total cost: $${execution.totalCost.toFixed(6)}, Total tokens: ${execution.totalTokens}`, "success");
+    addLog(
+      `Workflow completed - Total cost: $${execution.totalCost.toFixed(
+        6
+      )}, Total tokens: ${execution.totalTokens}`,
+      "success"
+    );
   } catch (error) {
     execution.status = "failed";
     execution.error = error.message;
@@ -589,36 +628,42 @@ app.get("/api/workflows/:id/export", (req, res) => {
   if (!workflow) {
     return res.status(404).json({ error: "Workflow not found" });
   }
-  
+
   const format = req.query.format || "json";
-  
+
   // Create exportable workflow (remove internal IDs, add metadata)
   const exportData = {
     version: "1.0",
     exportedAt: new Date().toISOString(),
     workflow: {
       name: workflow.name,
-      steps: workflow.steps.map(step => ({
+      steps: workflow.steps.map((step) => ({
         prompt: step.prompt,
         model: step.model,
         completionCriteria: step.completionCriteria || "",
         validationModel: step.validationModel,
         autoSelectModel: step.autoSelectModel || false,
-        budgetCap: step.budgetCap || null
+        budgetCap: step.budgetCap || null,
       })),
-      budgetCap: workflow.budgetCap || null
-    }
+      budgetCap: workflow.budgetCap || null,
+    },
   };
-  
+
   if (format === "yaml") {
     // Simple YAML conversion (no external dependency)
     const yamlContent = convertToYaml(exportData);
     res.setHeader("Content-Type", "text/yaml");
-    res.setHeader("Content-Disposition", `attachment; filename="${workflow.name.replace(/[^a-z0-9]/gi, '_')}.yaml"`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${workflow.name.replace(/[^a-z0-9]/gi, "_")}.yaml"`
+    );
     res.send(yamlContent);
   } else {
     res.setHeader("Content-Type", "application/json");
-    res.setHeader("Content-Disposition", `attachment; filename="${workflow.name.replace(/[^a-z0-9]/gi, '_')}.json"`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${workflow.name.replace(/[^a-z0-9]/gi, "_")}.json"`
+    );
     res.json(exportData);
   }
 });
@@ -627,7 +672,7 @@ app.get("/api/workflows/:id/export", (req, res) => {
 function convertToYaml(obj, indent = 0) {
   const spaces = "  ".repeat(indent);
   let yaml = "";
-  
+
   for (const [key, value] of Object.entries(obj)) {
     if (value === null || value === undefined) {
       yaml += `${spaces}${key}: null\n`;
@@ -637,7 +682,11 @@ function convertToYaml(obj, indent = 0) {
         if (typeof item === "object") {
           yaml += `${spaces}- \n`;
           const itemYaml = convertToYaml(item, indent + 2);
-          yaml += itemYaml.split('\n').map(line => line ? `${spaces}  ${line}` : '').join('\n') + '\n';
+          yaml +=
+            itemYaml
+              .split("\n")
+              .map((line) => (line ? `${spaces}  ${line}` : ""))
+              .join("\n") + "\n";
         } else {
           yaml += `${spaces}  - ${JSON.stringify(item)}\n`;
         }
@@ -645,16 +694,19 @@ function convertToYaml(obj, indent = 0) {
     } else if (typeof value === "object") {
       yaml += `${spaces}${key}:\n`;
       yaml += convertToYaml(value, indent + 1);
-    } else if (typeof value === "string" && (value.includes('\n') || value.includes(':'))) {
+    } else if (
+      typeof value === "string" &&
+      (value.includes("\n") || value.includes(":"))
+    ) {
       yaml += `${spaces}${key}: |\n`;
-      value.split('\n').forEach(line => {
+      value.split("\n").forEach((line) => {
         yaml += `${spaces}  ${line}\n`;
       });
     } else {
       yaml += `${spaces}${key}: ${JSON.stringify(value)}\n`;
     }
   }
-  
+
   return yaml;
 }
 
@@ -662,21 +714,32 @@ function convertToYaml(obj, indent = 0) {
 app.post("/api/workflows/import", (req, res) => {
   try {
     let importData = req.body;
-    
+
     // If it's a string, try to parse as YAML (simple parser)
     if (typeof importData === "string") {
       try {
         importData = JSON.parse(importData);
       } catch {
-        return res.status(400).json({ error: "Invalid import format. Please provide valid JSON." });
+        return res
+          .status(400)
+          .json({ error: "Invalid import format. Please provide valid JSON." });
       }
     }
-    
+
     // Validate import structure
-    if (!importData.workflow || !importData.workflow.name || !importData.workflow.steps) {
-      return res.status(400).json({ error: "Invalid workflow format. Must include workflow.name and workflow.steps" });
+    if (
+      !importData.workflow ||
+      !importData.workflow.name ||
+      !importData.workflow.steps
+    ) {
+      return res
+        .status(400)
+        .json({
+          error:
+            "Invalid workflow format. Must include workflow.name and workflow.steps",
+        });
     }
-    
+
     // Create new workflow from import
     const workflow = {
       id: uuidv4(),
@@ -687,16 +750,17 @@ app.post("/api/workflows/import", (req, res) => {
         prompt: step.prompt,
         model: step.model || AVAILABLE_MODELS[0],
         completionCriteria: step.completionCriteria || "",
-        validationModel: step.validationModel || step.model || AVAILABLE_MODELS[0],
+        validationModel:
+          step.validationModel || step.model || AVAILABLE_MODELS[0],
         autoSelectModel: step.autoSelectModel || false,
-        budgetCap: step.budgetCap || null
+        budgetCap: step.budgetCap || null,
       })),
       budgetCap: importData.workflow.budgetCap || null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      importedFrom: importData.version ? `v${importData.version}` : "unknown"
+      importedFrom: importData.version ? `v${importData.version}` : "unknown",
     };
-    
+
     workflows.set(workflow.id, workflow);
     res.status(201).json(workflow);
   } catch (error) {
@@ -707,30 +771,30 @@ app.post("/api/workflows/import", (req, res) => {
 // Export current workflow configuration (for unsaved workflows)
 app.post("/api/workflows/export", (req, res) => {
   const { name, steps, budgetCap } = req.body;
-  
+
   if (!steps || !Array.isArray(steps)) {
     return res.status(400).json({ error: "Invalid workflow data" });
   }
-  
+
   const format = req.query.format || "json";
-  
+
   const exportData = {
     version: "1.0",
     exportedAt: new Date().toISOString(),
     workflow: {
       name: name || "Exported Workflow",
-      steps: steps.map(step => ({
+      steps: steps.map((step) => ({
         prompt: step.prompt,
         model: step.model,
         completionCriteria: step.completionCriteria || "",
         validationModel: step.validationModel,
         autoSelectModel: step.autoSelectModel || false,
-        budgetCap: step.budgetCap || null
+        budgetCap: step.budgetCap || null,
       })),
-      budgetCap: budgetCap || null
-    }
+      budgetCap: budgetCap || null,
+    },
   };
-  
+
   if (format === "yaml") {
     const yamlContent = convertToYaml(exportData);
     res.setHeader("Content-Type", "text/yaml");

@@ -26,6 +26,17 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
     return new Date(dateString).toLocaleString();
   };
 
+  const formatCost = (cost) => {
+    if (cost === undefined || cost === null) return "-";
+    return `$${cost.toFixed(6)}`;
+  };
+
+  const formatTokens = (tokens) => {
+    if (!tokens) return "-";
+    if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`;
+    return tokens.toString();
+  };
+
   if (loading) {
     return (
       <div className="history-page">
@@ -89,6 +100,7 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
             gap: "2rem",
             color: "var(--text-secondary)",
             fontSize: "0.9rem",
+            flexWrap: "wrap",
           }}
         >
           <span>Started: {formatDate(execution.startedAt)}</span>
@@ -96,6 +108,56 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
             <span>Completed: {formatDate(execution.completedAt)}</span>
           )}
         </div>
+
+        {/* Cost Summary */}
+        {(execution.totalCost > 0 || execution.totalTokens > 0) && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "1rem",
+              marginTop: "1rem",
+              padding: "1rem",
+              background: "var(--bg-tertiary)",
+              borderRadius: "8px",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--text-secondary)",
+                  marginBottom: "0.25rem",
+                }}
+              >
+                Total Cost
+              </div>
+              <div
+                style={{
+                  fontSize: "1.5rem",
+                  fontWeight: 600,
+                  color: "var(--primary)",
+                }}
+              >
+                {formatCost(execution.totalCost)}
+              </div>
+            </div>
+            <div>
+              <div
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--text-secondary)",
+                  marginBottom: "0.25rem",
+                }}
+              >
+                Total Tokens
+              </div>
+              <div style={{ fontSize: "1.5rem", fontWeight: 600 }}>
+                {formatTokens(execution.totalTokens)}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Steps */}
@@ -141,6 +203,16 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
                   {step.status === "completed" ? "✓" : step.order}
                 </span>
                 <span style={{ fontWeight: "500" }}>Step {step.order}</span>
+                {step.modelUsed && (
+                  <span
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    ({step.modelUsed})
+                  </span>
+                )}
               </div>
               {step.output && (
                 <button
@@ -151,6 +223,8 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
                       index,
                       output: step.output,
                       validation: step.validation,
+                      usage: step.generationUsage,
+                      cost: step.stepCost,
                     })
                   }
                 >
@@ -158,6 +232,61 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
                 </button>
               )}
             </div>
+
+            {/* Step Cost Info */}
+            {(step.stepCost > 0 || step.generationUsage) && (
+              <div
+                style={{
+                  display: "flex",
+                  gap: "1rem",
+                  marginBottom: "0.5rem",
+                  flexWrap: "wrap",
+                }}
+              >
+                {step.stepCost > 0 && (
+                  <span
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--primary)",
+                      background: "var(--bg-primary)",
+                      padding: "0.2rem 0.5rem",
+                      borderRadius: "4px",
+                    }}
+                  >
+                    💰 {formatCost(step.stepCost)}
+                  </span>
+                )}
+                {step.generationUsage?.total_tokens && (
+                  <span
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--text-secondary)",
+                      background: "var(--bg-primary)",
+                      padding: "0.2rem 0.5rem",
+                      borderRadius: "4px",
+                    }}
+                  >
+                    🔢 {formatTokens(step.generationUsage.total_tokens)} gen
+                    tokens
+                  </span>
+                )}
+                {step.validationUsage?.total_tokens && (
+                  <span
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--text-secondary)",
+                      background: "var(--bg-primary)",
+                      padding: "0.2rem 0.5rem",
+                      borderRadius: "4px",
+                    }}
+                  >
+                    🔢 {formatTokens(step.validationUsage.total_tokens)} val
+                    tokens
+                  </span>
+                )}
+              </div>
+            )}
+
             {step.validation && (
               <div
                 style={{
@@ -169,6 +298,11 @@ function ExecutionDetail({ executionId, apiBase, onBack }) {
               >
                 Validation:{" "}
                 {step.validation.passed ? "✓ Passed" : "⚠ Issues found"}
+                {step.validationCost > 0 && (
+                  <span style={{ marginLeft: "0.5rem", opacity: 0.8 }}>
+                    (+{formatCost(step.validationCost)})
+                  </span>
+                )}
               </div>
             )}
           </div>

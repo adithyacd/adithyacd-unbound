@@ -33,6 +33,17 @@ function ExecutionHistory({ apiBase, onSelectExecution }) {
     return `${minutes}m ${seconds % 60}s`;
   };
 
+  const formatCost = (cost) => {
+    if (cost === undefined || cost === null || cost === 0) return null;
+    return `$${cost.toFixed(4)}`;
+  };
+
+  const formatTokens = (tokens) => {
+    if (!tokens) return null;
+    if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`;
+    return tokens.toString();
+  };
+
   if (loading) {
     return (
       <div className="history-page">
@@ -76,6 +87,16 @@ function ExecutionHistory({ apiBase, onSelectExecution }) {
                   )}
                 </span>
                 <span>📋 {execution.stepsCount} steps</span>
+                {formatCost(execution.totalCost) && (
+                  <span style={{ color: "var(--primary)" }}>
+                    💰 {formatCost(execution.totalCost)}
+                  </span>
+                )}
+                {formatTokens(execution.totalTokens) && (
+                  <span>
+                    🔢 {formatTokens(execution.totalTokens)} tokens
+                  </span>
+                )}
               </div>
             </div>
           ))}
